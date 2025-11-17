@@ -1,0 +1,149 @@
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Scanner;
+
+public class Principal {
+
+    // Reemplaza "TU_API_KEY" con tu clave de API de ExchangeRate-API
+    private static final String API_KEY = "";
+    private static final String BASE_URL = "https://v6.exchangerate-api.com/v6/";
+
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+        boolean continuar = true;
+
+        System.out.println("===========================================");
+        System.out.println("   CONVERSOR DE MONEDAS - ExchangeRate API");
+        System.out.println("===========================================\n");
+
+        while (continuar) {
+            mostrarMenu();
+            int opcion = scanner.nextInt();
+
+            switch (opcion) {
+                case 1:
+                    convertirMoneda(scanner, "USD", "MXN");
+                    break;
+                case 2:
+                    convertirMoneda(scanner, "MXN", "USD");
+                    break;
+                case 3:
+                    convertirMoneda(scanner, "USD", "EUR");
+                    break;
+                case 4:
+                    convertirMoneda(scanner, "EUR", "USD");
+                    break;
+                case 5:
+                    convertirMoneda(scanner, "USD", "BRL");
+                    break;
+                case 6:
+                    convertirMoneda(scanner, "BRL", "USD");
+                    break;
+                case 7:
+                    convertirPersonalizada(scanner);
+                    break;
+                case 8:
+                    continuar = false;
+                    System.out.println("\n¡Gracias por usar el conversor de monedas!");
+                    break;
+                default:
+                    System.out.println("\n❌ Opción no válida. Intenta de nuevo.\n");
+            }
+        }
+
+        scanner.close();
+    }
+
+    private static void mostrarMenu() {
+        System.out.println("\n--- MENÚ DE CONVERSIÓN ---");
+        System.out.println("1. Dólar (USD) → Peso Mexicano (MXN)");
+        System.out.println("2. Peso Mexicano (MXN) → Dólar (USD)");
+        System.out.println("3. Dólar (USD) → Euro (EUR)");
+        System.out.println("4. Euro (EUR) → Dólar (USD)");
+        System.out.println("5. Dólar (USD) → Real Brasileño (BRL)");
+        System.out.println("6. Real Brasileño (BRL) → Dólar (USD)");
+        System.out.println("7. Conversión personalizada");
+        System.out.println("8. Salir");
+        System.out.print("\nSelecciona una opción: ");
+    }
+
+    private static void convertirMoneda(Scanner scanner, String monedaOrigen, String monedaDestino) {
+        System.out.print("\nIngresa la cantidad en " + monedaOrigen + ": ");
+        double cantidad = scanner.nextDouble();
+
+        try {
+            double tasaCambio = obtenerTasaCambio(monedaOrigen, monedaDestino);
+            double resultado = cantidad * tasaCambio;
+
+            System.out.println("\n✅ RESULTADO DE LA CONVERSIÓN:");
+            System.out.printf("   %.2f %s = %.2f %s\n", cantidad, monedaOrigen, resultado, monedaDestino);
+            System.out.printf("   Tasa de cambio: 1 %s = %.4f %s\n", monedaOrigen, tasaCambio, monedaDestino);
+
+        } catch (Exception e) {
+            System.out.println("\n❌ Error al obtener la tasa de cambio: " + e.getMessage());
+        }
+    }
+
+    private static void convertirPersonalizada(Scanner scanner) {
+        System.out.print("\nIngresa el código de la moneda de origen (ej: USD, EUR, MXN): ");
+        String monedaOrigen = scanner.next().toUpperCase();
+
+        System.out.print("Ingresa el código de la moneda de destino (ej: USD, EUR, MXN): ");
+        String monedaDestino = scanner.next().toUpperCase();
+
+        convertirMoneda(scanner, monedaOrigen, monedaDestino);
+    }
+
+    private static double obtenerTasaCambio(String monedaOrigen, String monedaDestino) throws Exception {
+        String urlString = BASE_URL + API_KEY + "/pair/" + monedaOrigen + "/" + monedaDestino;
+
+        URL url = new URL(urlString);
+        HttpURLConnection conexion = (HttpURLConnection) url.openConnection();
+        conexion.setRequestMethod("GET");
+        conexion.setConnectTimeout(5000);
+        conexion.setReadTimeout(5000);
+
+        int codigoRespuesta = conexion.getResponseCode();
+
+        if (codigoRespuesta == 200) {
+            BufferedReader lector = new BufferedReader(new InputStreamReader(conexion.getInputStream()));
+            StringBuilder respuesta = new StringBuilder();
+            String linea;
+
+            while ((linea = lector.readLine()) != null) {
+                respuesta.append(linea);
+            }
+            lector.close();
+            String jsonRespuesta = respuesta.toString();
+            double tasaConversion = extraerTasaConversion(jsonRespuesta);
+
+            return tasaConversion;
+
+        } else {
+            throw new Exception("Error HTTP: " + codigoRespuesta);
+        }
+    }
+
+    private static double extraerTasaConversion(String json) throws Exception {
+        int indiceRate = json.indexOf("\"conversion_rate\":");
+        if (indiceRate == -1) {
+            throw new Exception("No se encontró la tasa de conversión en la respuesta");
+        }
+        int inicioNumero = json.indexOf(":", indiceRate) + 1;
+        int finNumero = json.indexOf(",", inicioNumero);
+
+        if (finNumero == -1) {
+            finNumero = json.indexOf("}", inicioNumero);
+        }
+
+        String numeroStr = json.substring(inicioNumero, finNumero).trim();
+
+        try {
+            return Double.parseDouble(numeroStr);
+        } catch (NumberFormatException e) {
+            throw new Exception("Error al parsear la tasa de conversión");
+        }
+    }
+}
